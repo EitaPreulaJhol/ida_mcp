@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-03
+
 ### Changed
 - The MCP server no longer starts automatically when IDA opens a database.
   Start it from **Edit > Plugins > IDA MCP** or with `Ctrl-Shift-O`; an IDB
