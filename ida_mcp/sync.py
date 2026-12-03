@@ -154,6 +154,33 @@ def get_tool_deadline() -> float | None:
     return getattr(_deadline_state, "deadline", None)
 
 
+def _without_batch(fn, *args):
+    """Call a wait-box API with IDA's batch mode lifted for that call only.
+
+    Tool bodies run with ``idc.batch(1)`` so stray ``ask_*``/``warning`` calls
+    cannot block the main thread on a modal dialog. Batch mode also hides
+    the "Please wait" box, both when it is shown and when IDA makes it
+    visible after its grace delay inside ``user_cancelled()``. Lifting the
+    flag around these calls only keeps that guarantee for the tool body
+    while letting the wait box appear.
+    """
+    batch = getattr(idc, "batch", None)
+    prev = None
+    if callable(batch):
+        try:
+            prev = batch(0)
+        except Exception:
+            prev = None
+    try:
+        return fn(*args)
+    finally:
+        if prev and callable(batch):
+            try:
+                batch(prev)
+            except Exception:
+                pass
+
+
 def _show_tool_wait_box(tool_name: str) -> bool:
     """Show a cancellable wait box for a tool running on the main thread.
 
@@ -175,7 +202,7 @@ def _show_tool_wait_box(tool_name: str) -> bool:
     except Exception:
         pass
     try:
-        show(f"[ida-mcp] {tool_name} running... (Cancel aborts)")
+        _without_batch(show, f"[ida-mcp] {tool_name} running... (Cancel aborts)")
         return True
     except Exception:
         return False
@@ -186,7 +213,7 @@ def _hide_tool_wait_box() -> None:
     if not callable(hide):
         return
     try:
-        hide()
+        _without_batch(hide)
     except Exception:
         pass
 
@@ -300,7 +327,7 @@ def update_wait_box(text: str) -> None:
     if not callable(replace):
         return
     try:
-        replace(f"[ida-mcp] {text}")
+        _without_batch(replace, f"[ida-mcp] {text}")
     except Exception:
         pass
 
@@ -322,7 +349,7 @@ def _ui_pump():
             return None
     except Exception:
         return None
-    return fn
+    return lambda: _without_batch(fn)
 
 
 def _guarded_body(ff, hard=None):
