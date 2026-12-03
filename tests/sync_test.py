@@ -473,3 +473,43 @@ assert any("setprofile" in m for m in _warnings), _warnings
 print("profile-hook replacement is detected and cleaned up OK")
 
 print("ALL SYNC RESULT-CONTAINER TESTS PASSED")
+
+# Wait box under batch mode: tool bodies run with batch(1), which makes IDA
+# suppress dialogs -- including the "Please wait" box. The wait-box calls must
+# run with batch lifted and restore it right after.
+_batch_state = [0]
+_events = []
+
+
+def _stateful_batch(v):
+    prev = _batch_state[0]
+    _batch_state[0] = v
+    return prev
+
+
+_saved_batch = fake_idc.batch
+fake_idc.batch = _stateful_batch
+fake_kernwin.is_idaq = lambda: True
+fake_kernwin.show_wait_box = lambda m: _events.append(("show", _batch_state[0]))
+fake_kernwin.hide_wait_box = lambda: _events.append(("hide", _batch_state[0]))
+fake_kernwin.replace_wait_box = lambda m: _events.append(("replace", _batch_state[0]))
+fake_kernwin.user_cancelled = lambda: (_events.append(("pump", _batch_state[0])), False)[1]
+try:
+    @mod.idasync
+    def waits():
+        body_batch = _batch_state[0]
+        mod.update_wait_box("progress")
+        pump = mod._ui_pump()
+        assert pump is not None and pump() is False
+        return body_batch, _batch_state[0]
+
+    body_batch, after_ui = waits()
+    assert body_batch == 1 and after_ui == 1, (body_batch, after_ui)
+    assert _events == [("show", 0), ("replace", 0), ("pump", 0), ("hide", 0)], _events
+    assert _batch_state[0] == 0, _batch_state  # caller's state restored
+finally:
+    fake_idc.batch = _saved_batch
+    for _n in ("is_idaq", "show_wait_box", "hide_wait_box", "replace_wait_box",
+               "user_cancelled"):
+        delattr(fake_kernwin, _n)
+print("wait box shown with batch mode lifted OK")

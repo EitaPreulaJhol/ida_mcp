@@ -42,6 +42,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   request flow, shared state and lock ownership. Added unit/concurrency tests
   for metric contracts.
 
+### Fixed
+- The "[ida-mcp] <tool> running... (Cancel aborts)" wait box never appeared.
+  It was shown after the tool wrapper had switched IDA to batch mode
+  (`idc.batch(1)`), which suppresses dialog boxes, and IDA makes it visible
+  after its grace delay inside `user_cancelled()`, which also ran in batch
+  mode. The wait-box calls (show/replace/hide and the cancel poll) now run
+  with batch mode lifted; the tool body itself still runs in batch mode.
+
 ## [0.4.1] - 2026-11-15
 
 ### Added
