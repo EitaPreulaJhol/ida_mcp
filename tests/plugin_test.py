@@ -165,13 +165,39 @@ p = loader_mod.PLUGIN_ENTRY()
 assert isinstance(p, cls)
 print("PLUGIN_ENTRY returns instance OK")
 
-# 5) init installs (hooks) the UI hook and returns PLUGIN_KEEP
+# 5a) by default the server does NOT start with IDA: no UI hook, no start.
 rc = p.init()
+assert rc == PLUGIN_KEEP
+assert p.autostart is False
+assert p.ui_hook is None and hooks_installed == [], hooks_installed
+assert start_calls == [], start_calls
+p.term()
+stop_calls.clear()
+print("no autostart by default OK")
+
+# 5b) an IDB that opted in (altval 2) installs the UI hook
+class _AutoNetnode:
+    def __init__(self, name, *a):
+        self.name = name
+
+    def altval(self, idx):
+        return 2 if self.name == plugin_mod.NETNODE_AUTOSTART else 0
+
+    def supstr(self, idx):
+        return ""
+
+
+_saved_nn0 = plugin_mod.ida_netnode
+plugin_mod.ida_netnode = types.SimpleNamespace(netnode=_AutoNetnode)
+try:
+    rc = p.init()
+finally:
+    plugin_mod.ida_netnode = _saved_nn0
 assert rc == PLUGIN_KEEP
 assert len(hooks_installed) == 1, "init() must hook the UI_Hooks instance"
 assert p.ui_hook.hooked is True, "UI_Hooks.hook() was not called"
 assert p.autostart is True
-print("init OK")
+print("opt-in autostart init OK")
 
 # 6) ready_to_run autostarts (consumes 1 start call)
 hook = hooks_installed[0]
