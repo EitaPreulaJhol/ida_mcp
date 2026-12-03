@@ -72,14 +72,19 @@ _PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _get_autostart() -> bool:
-    """Read the autostart preference from the IDB. Defaults to True."""
+    """Read the autostart preference from the IDB. Defaults to False.
+
+    The server only starts with IDA when this IDB explicitly opted in
+    (``_set_autostart(True)``); otherwise it is started from the menu or with
+    the plugin hotkey.
+    """
     if ida_netnode is None:
-        return True
+        return False
     try:
         val = ida_netnode.netnode(NETNODE_AUTOSTART).altval(0)  # 0 = unset, 1 = off, 2 = on
     except Exception:
-        return True
-    return val != 1
+        return False
+    return val == 2
 
 
 def _set_autostart(enabled: bool) -> None:
@@ -316,16 +321,21 @@ class IdaMcp(_PluginBase):  # type: ignore[misc,valid-type]
         self.requested_port = _get_port(self.DEFAULT_PORT)
         self.port = self.requested_port
         self.autostart = _get_autostart()
-        self.ui_hook = MCPUIHooks(self)
-        try:
-            # UI_Hooks.hook() -- ida_kernwin has no module-level
-            # install_ui_hook()/remove_ui_hook() (never did on 9.x).
-            self.ui_hook.hook()
-        except Exception:
-            pass
+        self.ui_hook = None
+        if self.autostart:
+            self.ui_hook = MCPUIHooks(self)
+            try:
+                # UI_Hooks.hook() -- ida_kernwin has no module-level
+                # install_ui_hook()/remove_ui_hook() (never did on 9.x).
+                self.ui_hook.hook()
+            except Exception:
+                pass
         try:
             if ida_kernwin.is_idaq():
                 print("[ida-mcp] Plugin loaded (idaq mode)")
+                if not self.autostart:
+                    print(f"[ida-mcp] server not started; use Edit > Plugins > "
+                          f"{self.wanted_name} or {self.wanted_hotkey} to start it")
             else:
                 print("[ida-mcp] Plugin loaded (idalib mode)")
         except Exception:
@@ -393,8 +403,9 @@ class IdaMcp(_PluginBase):  # type: ignore[misc,valid-type]
         except Exception:
             pass
         try:
-            if getattr(self, "ui_hook", None) is not None:
-                self.ui_hook.unhook()
+            ui_hook = getattr(self, "ui_hook", None)
+            if ui_hook is not None:
+                ui_hook.unhook()
         except Exception:
             pass
 

@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- The MCP server no longer starts automatically when IDA opens a database.
+  Start it from **Edit > Plugins > IDA MCP** or with `Ctrl-Shift-O`; an IDB
+  can still opt in with `_set_autostart(True)`. The UI hook is only installed
+  for IDBs that opted in.
 - The client regex guard now also rejects ambiguous alternation inside an
   unbounded repeat (`(a|aa)+`, `(foo|foobar)+`, `(a|ab\d)+`), including
   alternatives that can match empty. These backtrack exponentially on the IDA

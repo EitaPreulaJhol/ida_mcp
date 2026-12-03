@@ -112,8 +112,13 @@ In the **Output window** you should see:
 
 > The server binds **127.0.0.1 only**. It's only reachable from your machine.
 
+The server does **not** start with IDA: start (and stop) it from
+**Edit > Plugins > IDA MCP** or with `Ctrl-Shift-O`. To make one IDB start it
+on open, run `from ida_mcp.plugin import _set_autostart; _set_autostart(True)`
+in the IDA console and save the database.
+
 Host, port and autostart persist per-IDB via
-netnodes (defaults `127.0.0.1:13337`, autostart on). If the port is taken
+netnodes (defaults `127.0.0.1:13337`, autostart off). If the port is taken
 (typically by another IDA), the server falls back to the next free port up
 to +9 and prints the one it bound (`port 13337 is in use ...; using 13338`);
 the IDB keeps the requested port. Running instances register on disk.
