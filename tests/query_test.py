@@ -236,15 +236,28 @@ for bad in (r"(a+)+b", r"(\w*\s?)*$", r"(?:x|y+){2,}", r"((ab)*c)+"):
 # without nested quantifiers. The parser often factors the common prefix and
 # leaves an empty alternative behind: (a|aa)+ -> "a" + branch("", "a").
 for bad in (r"(a|aa)+", r"(foo|foobar)+", r"(a|ab\d)+", r"(?:a?|b)+",
-            r"(a|b|ab)+", r"(foo|foobar|baz)+"):
+            r"(a|b|ab)+", r"(foo|foobar|baz)+",
+            r"(?:[ab]x|[ac]x)+", r"(?:\dx|[0-9]x)+", r"(?:[ab]x|ax)+",
+            r"(?:([ab])x|([ac])x)+"):
     try:
         _rg.compile_client_regex(bad)
         raise AssertionError(f"should reject ambiguous alternation {bad!r}")
     except re.error as e:
         assert "alternation" in str(e), (bad, e)
+# An unbounded repeat whose iteration can consume a different number of
+# characters admits exponential tilings of a failing subject even when every
+# nested quantifier is optional (hi == 1) or the ambiguity hides in a
+# class-led branch. These shapes used to pass the guard and freeze IDA.
+for bad in (r"^(\d\d?)+", r"^(a\w?)+", r"^(a?a)+", r"^(\d|\w\w)+",
+            r"(?:a?)+", r"(?:ab?)+"):
+    try:
+        _rg.compile_client_regex(bad)
+        raise AssertionError(f"should reject variable-width repeat {bad!r}")
+    except re.error as e:
+        assert "variable-width" in str(e), (bad, e)
 for good in (r"^sub_[0-9a-f]+$", r"(\d{1,3}\.){3}\d{1,3}", r"crypt|aes", r"(ab)+",
-             r"(?:a?)+", r"x{2}(y{3}){4}", r"(ab|cd)+", r"(foo|bar)+",
-             r"(ab|ac)+"):
+             r"x{2}(y{3}){4}", r"(ab|cd)+", r"(foo|bar)+",
+             r"(ab|ac)+", r"(?:[ab]x|[cd]x)+", r"(?:[ab]x|[ac]y)+"):
     _rg.compile_client_regex(good)
 if sys.version_info >= (3, 11):
     _rg.compile_client_regex(r"(?>a+)+b")
@@ -256,8 +269,12 @@ except re.error:
     pass
 r = json.loads(mod.func_query(name_regex=r"(a+)+b"))
 assert "nested quantifiers" in r["error"], r
+r = json.loads(mod.func_query(name_regex=r"^(\d\d?)+"))
+assert "variable-width" in r["error"], r
 r = json.loads(mod.entity_query(kind="strings", regex=r"(a+)+b"))
 assert "nested quantifiers" in r["error"], r
+r = json.loads(mod.entity_query(kind="strings", regex=r"^(a\w?)+"))
+assert "variable-width" in r["error"], r
 assert mod._match_glob("aaaa!", "/(a+)+b/") is False
 print("client regex guard OK")
 

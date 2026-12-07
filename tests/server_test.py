@@ -374,6 +374,29 @@ finally:
         _os.environ["IDA_MCP_REQUIRE_TOKEN"] = _prev_flag
 print("IDA_MCP_REQUIRE_TOKEN startup plumbing OK")
 
+# 10b) IDA_MCP_CORS_ORIGINS is parsed at startup and reset when unset
+_prev_origins = _os.environ.get("IDA_MCP_CORS_ORIGINS")
+try:
+    _os.environ["IDA_MCP_CORS_ORIGINS"] = (
+        "http://localhost:5173/, http://127.0.0.1:8000")
+    _p = mod.start_server("127.0.0.1", 13347)
+    assert mod.MCP_SERVER.cors_allow_origins == {
+        "http://localhost:5173", "http://127.0.0.1:8000"}, \
+        mod.MCP_SERVER.cors_allow_origins
+    mod.stop_server(_p)
+
+    _os.environ.pop("IDA_MCP_CORS_ORIGINS", None)
+    _p = mod.start_server("127.0.0.1", 13347)
+    assert mod.MCP_SERVER.cors_allow_origins == set(), \
+        mod.MCP_SERVER.cors_allow_origins
+    mod.stop_server(_p)
+finally:
+    if _prev_origins is None:
+        _os.environ.pop("IDA_MCP_CORS_ORIGINS", None)
+    else:
+        _os.environ["IDA_MCP_CORS_ORIGINS"] = _prev_origins
+print("IDA_MCP_CORS_ORIGINS startup plumbing OK")
+
 # 11) close_instance replies before the server stops (15.4): stopping inline
 #     joined the serve thread on the IDA main thread, freezing the UI before
 #     the reply was even written.

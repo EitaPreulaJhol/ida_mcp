@@ -174,6 +174,7 @@ def _match(cur: dict, ref: dict, kind: str) -> dict:
 
 @tool
 @idasync
+@unsafe
 def diff_fingerprints(path: str, limit: int = 200) -> str:
     """Compare the current IDB with a fingerprint snapshot from another process.
 
@@ -181,6 +182,10 @@ def diff_fingerprints(path: str, limit: int = 200) -> str:
     process. Matching proceeds by exact location, exact hash, unique shape
     hash, then unique name; duplicates are reported as ambiguous instead of
     guessed. ``limit`` caps each result category (0 = maximum 1000).
+
+    **Unsafe** - reads a client-supplied filesystem path (the same privileged
+    surface as ``export_fingerprints``), so it requires ``?unsafe=true`` and
+    the auth token like the other file tools.
     """
     ensure_analysis()
     data, err = _read_snapshot(path)

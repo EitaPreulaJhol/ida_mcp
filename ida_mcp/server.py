@@ -552,6 +552,15 @@ def start_server(host: str = "127.0.0.1", port: int = 13337) -> int:
     token = _init_auth_token()
     MCP_SERVER.auth_token = token
     MCP_SERVER.require_token = _env_flag("IDA_MCP_REQUIRE_TOKEN")
+    # Browser origins trusted in addition to the server's own origin (e.g. a
+    # local dev UI on another port). Empty by default: any other Origin is
+    # rejected before dispatch, so a page from another loopback port cannot
+    # drive the tokenless read surface (see McpServer.cors_localhost).
+    MCP_SERVER.cors_allow_origins = {
+        origin.strip().rstrip("/")
+        for origin in os.getenv("IDA_MCP_CORS_ORIGINS", "").split(",")
+        if origin.strip()
+    }
     requested = port
     port = _serve_with_fallback(host, requested)
     _OWN_PORT = port

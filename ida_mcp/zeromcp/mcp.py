@@ -1152,6 +1152,10 @@ class McpServer:
         self.name = name
         self.version = version
         self.cors_allowed_origins = self.cors_localhost
+        # Extra browser origins (full ``scheme://host:port``) trusted on top of
+        # this endpoint's own origin. Set by the host from
+        # IDA_MCP_CORS_ORIGINS; empty means same-origin only (cors_localhost).
+        self.cors_allow_origins: set[str] = set()
         self.post_body_limit = 10 * 1024 * 1024
         self.tools = McpRpcRegistry()
         self.resources = McpRpcRegistry()
@@ -1692,8 +1696,35 @@ class McpServer:
         return "*" in allowed or origin in allowed
 
     def cors_localhost(self, origin: str) -> bool:
-        from urllib.parse import urlparse as _up
-        return _up(origin).hostname in ("localhost", "127.0.0.1", "::1")
+        """Allow this endpoint's own origin plus explicitly configured ones.
+
+        Browsers send ``Origin`` on POSTs and the server echoes it in
+        ``Access-Control-Allow-Origin``. Accepting *any* loopback origin let a
+        page served from a different local port (another dev server, a local
+        web app, or script injected into one) call the tokenless read surface
+        and read the IDB contents back. Only the origin this server is bound
+        to (loopback host spelling and port) is trusted implicitly; other
+        local origins must be listed in ``cors_allow_origins`` by the operator
+        (``IDA_MCP_CORS_ORIGINS``).
+        """
+        if not origin:
+            return False
+        if origin in self.cors_allow_origins:
+            return True
+        try:
+            parsed = urlparse(origin)
+            origin_port = parsed.port
+        except ValueError:
+            return False
+        if parsed.scheme != "http" or not _is_loopback_host(parsed.hostname):
+            return False
+        address = getattr(self._http_server, "server_address", None)
+        if not address:
+            return False
+        bound_host, bound_port = address[0], address[1]
+        if not _is_loopback_host(str(bound_host)):
+            return False
+        return origin_port == bound_port
 
     # ---- MCP protocol methods ----
     def _mcp_ping(self, _meta=None):

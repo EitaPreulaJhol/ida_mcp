@@ -8,12 +8,19 @@ before compiling instead.
 
 The check rejects nested repetition where either level is unbounded
 (``(a+)+``, ``(\\w*\\s?)*``, ``(?:x|y+){2,}``) - the classic exponential
-shape - and ambiguous alternation inside an unbounded repeat
-(``(a|aa)+``, ``(foo|foobar)+``, ``(a|ab\\d)+``). The latter also covers
-alternatives that can match the empty string (``(?:a?|b)+``), because each
-iteration can then end in more than one place. It is a heuristic, not a
-proof of linear time: overlap hidden behind character classes (for example
-``(a\\d|a\\w)+``, which the parser merges into one class) still passes.
+shape - ambiguous alternation inside an unbounded repeat
+(``(a|aa)+``, ``(foo|foobar)+``, ``(a|ab\\d)+``, and class-led branches
+such as ``(?:[ab]x|[ac]x)+``), and an unbounded repeat whose body has a
+variable width (``(\\d\\d?)+``, ``(?:a?)+``, ``(\\d|\\w\\w)+``). The latter
+covers options (``hi == 1``) and class-led branches that the nesting check
+misses: when each iteration can consume a different number of characters, a
+failing match enumerates every tiling of the subject, which is exponential
+too. The alternation check also covers alternatives that can match the empty
+string (``(?:a?|b)+``), because each iteration can then end in more than one
+place. It is a heuristic, not a proof of linear time: ambiguities hidden
+behind constructs the parser folds into one atom (for example
+``(a\\d|a\\w)+``, which it collapses into ``a[\\d\\w]``) are safe because no
+branch is left to explore.
 Possessive repeats and atomic groups (Python 3.11+) never backtrack, so they
 reset the nesting and are the suggested rewrite.
 
@@ -116,6 +123,68 @@ def _is_pure_literal(sub) -> bool:
     return True
 
 
+def _in_chars(items, limit: int = 512):
+    """Expand a simple ``IN`` item list into a character set.
+
+    Returns ``None`` when the class is not cheaply enumerable (categories,
+    negation, very wide ranges), which the overlap check treats as unknown.
+    """
+    chars: set[str] = set()
+    for op, av in items:
+        if op == _sre_c.LITERAL:
+            ch = chr(av)
+            chars.update((ch, ch.swapcase()))
+        elif op == _sre_c.RANGE:
+            lo, hi = av
+            if hi - lo > limit:
+                return None
+            for code in range(lo, hi + 1):
+                ch = chr(code)
+                chars.update((ch, ch.swapcase()))
+        else:  # NEGATE, CATEGORY, ...
+            return None
+    return frozenset(chars)
+
+
+def _branch_atoms(branch):
+    """Per-position character sets for a simple fixed-width branch.
+
+    Entries are frozensets of possible characters, or ``None`` for an atom
+    whose set is unknown (categories, ``.``, negated classes). ``None`` is
+    returned for the whole branch when it contains more than single-character
+    atoms; the caller then falls back to the other ambiguity checks. Capturing
+    groups and atomic groups around a single atom are transparent: they change
+    what is captured, not which text the alternative can consume.
+    """
+    atoms: list[frozenset[str] | None] = []
+    for op, av in branch:
+        if op == _sre_c.LITERAL:
+            ch = chr(av)
+            atoms.append(frozenset((ch, ch.swapcase())))
+        elif op == _sre_c.IN:
+            atoms.append(_in_chars(av))
+        elif op == _sre_c.ANY:
+            atoms.append(None)
+        elif op == _sre_c.SUBPATTERN:
+            inner = _branch_atoms(av[-1])
+            if inner is None:
+                return None
+            atoms.extend(inner)
+        elif op == getattr(_sre_c, "ATOMIC_GROUP", None):
+            inner = _branch_atoms(av)
+            if inner is None:
+                return None
+            atoms.extend(inner)
+        else:
+            return None
+    return atoms
+
+
+def _overlaps(a, b) -> bool:
+    """False only when both position sets are known and disjoint."""
+    return a is None or b is None or bool(a & b)
+
+
 def _check_alternation(branches) -> None:
     """Reject ambiguous alternatives inside an unbounded repeat.
 
@@ -148,6 +217,50 @@ def _check_alternation(branches) -> None:
                     "(e.g. '(a|aa)+'); make the alternatives disjoint or "
                     "use a possessive '++' / atomic '(?>...)' group")
 
+    # Class-led alternatives have no literal prefix to compare, and the parser
+    # only merges class branches that form the whole tail. Equal-width
+    # alternatives that can consume the same text - ``(?:[ab]x|[ac]x)+``,
+    # ``(?:\dx|[0-9]x)+`` - stay a BRANCH, so every iteration records two
+    # matching choices and a failing match explores 2**n of them. Reject when
+    # two simple branches have the same length and their per-position character
+    # sets all overlap (unknown atoms count as overlapping).
+    atoms = [_branch_atoms(branch) for branch in branches]
+    for i in range(len(atoms)):
+        left = atoms[i]
+        if left is None:
+            continue
+        for j in range(i + 1, len(atoms)):
+            right = atoms[j]
+            if right is None:
+                continue
+            if (len(left) == len(right)
+                    and all(_overlaps(a, b)
+                            for a, b in zip(left, right, strict=True))):
+                raise re.error(
+                    "ambiguous alternation inside a repeated group "
+                    "(e.g. '(?:[ab]x|[ac]x)+'); make the alternatives "
+                    "disjoint or use a possessive '++' / atomic "
+                    "'(?>...)' group")
+
+
+def _is_committed(sub) -> bool:
+    """True when ``sub`` is one non-backtracking construct (atomic group or
+    possessive repeat), possibly wrapped in capturing groups.
+
+    Such an iteration commits to a single match, so an enclosing repeat cannot
+    enumerate alternative widths through it - ``(?>a+)+b`` stays linear even
+    though ``a+`` is variable-width.
+    """
+    items = list(sub)
+    if len(items) != 1:
+        return False
+    op, av = items[0]
+    if op in _ATOMIC:
+        return True
+    if op == _sre_c.SUBPATTERN:
+        return _is_committed(av[-1])
+    return False
+
 
 def _check(sub, enclosing_unbounded):
     """``enclosing_unbounded``: None outside any repeat, else whether some
@@ -163,6 +276,22 @@ def _check(sub, enclosing_unbounded):
                         "exponentially and are rejected; flatten the pattern "
                         "or use a possessive '++' / atomic '(?>...)' group")
                 _check(item, bool(enclosing_unbounded) or unbounded)
+                if unbounded:
+                    # ``(\d\d?)+``/``(?:a?a)+``/``(\d|\w\w)+`` slip past the
+                    # nesting check because their optional (``hi == 1``) or
+                    # class-led parts make each iteration variable-width.
+                    # A failing match then tries every width-1/width-2 tiling
+                    # of the subject, which is exponential as well. An atomic
+                    # or possessive iteration commits to one match, so it is
+                    # exempt (``(?>a+)+b``).
+                    width_lo, width_hi = item.getwidth()
+                    if width_lo != width_hi and not _is_committed(item):
+                        raise re.error(
+                            "an unbounded repeat of variable-width text "
+                            "(e.g. '(\\d\\d?)+', '(?:a?)+') can backtrack "
+                            "exponentially and is rejected; repeat a "
+                            "fixed-width group, or use a possessive '++' / "
+                            "atomic '(?>...)' group")
                 continue
         elif op in _ATOMIC:
             for child in _children(av):

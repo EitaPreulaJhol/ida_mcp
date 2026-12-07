@@ -363,7 +363,7 @@ check(status_of(headers={"X-IDA-MCP-Token": "wrong"})[0] == 401,
 check(status_of(headers={"X-IDA-MCP-Token": "s3cret"})[0] == 200,
       "require_token: header token accepted")
 check(status_of(query="?token=s3cret")[0] == 200, "require_token: ?token= accepted")
-check(status_of("OPTIONS", headers={"Origin": "http://localhost:5173"})[0] == 204,
+check(status_of("OPTIONS", headers={"Origin": f"http://127.0.0.1:{PORT2}"})[0] == 204,
       "require_token: CORS preflight stays exempt")
 srv2.require_token = False
 check(status_of()[0] == 200, "require_token off: no token needed again")
@@ -372,6 +372,28 @@ srv2.auth_token = None  # IDA_MCP_NO_AUTH wins; the requirement cannot apply
 check(status_of()[0] == 200,
       "require_token with auth disabled: request passes (documented no-op)")
 srv2.auth_token = "s3cret"
+
+# 9c) browser origin policy: only this endpoint's own origin is trusted
+srv2.require_token = False
+same_origin = f"http://127.0.0.1:{PORT2}"
+check(status_of("OPTIONS", headers={"Origin": same_origin})[0] == 204,
+      "CORS: own-origin preflight accepted")
+check(status_of(headers={"Origin": same_origin})[0] == 200,
+      "CORS: own-origin can call a safe tool")
+check(status_of(headers={"Origin": "http://localhost:5173"})[0] == 403,
+      "CORS: another loopback port rejected (vuln-0002)")
+code, hdrs = status_of("OPTIONS", headers={"Origin": "http://localhost:5173"})
+check(code == 403 and not hdrs.get("Access-Control-Allow-Origin"),
+      "CORS: no ACAO echoed to a rejected loopback origin")
+srv2.cors_allow_origins = {"http://localhost:5173"}
+code, hdrs = status_of("OPTIONS", headers={"Origin": "http://localhost:5173"})
+check(code == 204, "CORS: allowlisted dev-origin preflight accepted")
+check(hdrs.get("Access-Control-Allow-Origin") == "http://localhost:5173",
+      "CORS: allowlisted origin echoed")
+check(status_of(headers={"Origin": "http://localhost:5173"})[0] == 200,
+      "CORS: allowlisted dev origin can call a safe tool")
+srv2.cors_allow_origins = set()
+srv2.require_token = True
 
 _real_is_loopback = mcp_mod._is_loopback_host
 mcp_mod._is_loopback_host = lambda host: False  # pretend we bound 0.0.0.0
@@ -386,6 +408,7 @@ try:
     check(status_of(query="?token=s3cret",
                     headers={"X-IDA-MCP-Token": "wrong"})[0] == 401,
           "off-loopback: header wins over a valid ?token=")
+    srv2.cors_allow_origins = {"http://localhost:5173"}
     code, hdrs = status_of("OPTIONS", headers={"Origin": "http://localhost:5173"})
     check(code == 204, "off-loopback: CORS preflight needs no token")
     allow = hdrs.get("Access-Control-Allow-Headers", "")
@@ -394,6 +417,7 @@ try:
     check(status_of()[0] == 200, "off-loopback with auth disabled: no token needed")
 finally:
     mcp_mod._is_loopback_host = _real_is_loopback
+    srv2.cors_allow_origins = set()
     srv2.stop()
 
 # ===================================================================

@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- The client regex guard now rejects unbounded repeats of variable-width text
+  (`(\d\d?)+`, `(?:a?)+`, `(\d|\w\w)+`) and equal-width class-led
+  alternatives that can consume the same text (`(?:[ab]x|[ac]x)+`): optionals
+  (`hi == 1`) and class branches used to pass the nesting check, then
+  backtracked exponentially on a failing match and froze the IDA main thread
+  from the tokenless `find_regex` / `func_query` / `entity_query` tools.
+- `diff_fingerprints` is now `@unsafe`. It reads a client-supplied filesystem
+  path, so it requires `?unsafe=true` and the auth token like
+  `export_fingerprints`, and it is no longer listed in the `readonly` profile.
+  This closes a tokenless arbitrary-file read and path-existence oracle.
+- Browser `Origin` values are trusted only for the server's own origin
+  (loopback host spelling plus the bound port) and for explicit
+  `IDA_MCP_CORS_ORIGINS` entries. Any other page, including one served from a
+  different loopback port, is rejected with `403` before dispatch and gets no
+  `Access-Control-Allow-Origin` echo, so it cannot call the tokenless read
+  tools and read the IDB contents back.
+
 ## [0.4.2] - 2026-12-03
 
 ### Changed

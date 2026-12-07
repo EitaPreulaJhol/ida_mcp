@@ -155,7 +155,7 @@ print("JSON-RPC dispatch fuzz OK")
 
 bad_shapes = (
     r"(a+)+b", r"(a*)*b", r"(\w+\s?)*$", r"(?:x|y+){2,}",
-    r"((ab)*c)+", r"(a+){2,}b", r"(a{1,}){2,}",
+    r"((ab)*c)+", r"(a+){2,}b", r"(a{1,}){2,}", r"(?:\d{1,3}\.)+",
 )
 for pattern in bad_shapes:
     try:
@@ -167,6 +167,9 @@ for pattern in bad_shapes:
 ambiguous_shapes = (
     r"(a|aa)+", r"(foo|foobar)+", r"(a|ab\d)+", r"(?:a?|b)+",
     r"(a|b|ab)+", r"(foo|foobar|baz)+",
+    # Equal-width class-led alternatives that can consume the same text.
+    r"(?:[ab]x|[ac]x)+", r"(?:\dx|[0-9]x)+", r"(?:[ab]x|ax)+",
+    r"(?:([ab])x|([ac])x)+",
 )
 for pattern in ambiguous_shapes:
     try:
@@ -175,10 +178,27 @@ for pattern in ambiguous_shapes:
     except re.error as exc:
         assert "alternation" in str(exc), (pattern, exc)
 
+# Optional-inside-repeat / class-branch width ambiguity: an unbounded repeat
+# whose iteration can consume a different number of characters. These pass the
+# nested-quantifier check (each inner repeat is optional, hi == 1) and used to
+# freeze the IDA main thread on a failing match (strix vuln-0003).
+variable_width_shapes = (
+    r"^(\d\d?)+", r"^(a\w?)+", r"^(a?a)+", r"^(\d|\w\w)+",
+    r"(?:a?)+", r"(?:ab?)+",
+)
+for pattern in variable_width_shapes:
+    try:
+        regex_guard.compile_client_regex(pattern)
+        raise AssertionError(f"variable-width repeat accepted: {pattern!r}")
+    except re.error as exc:
+        assert "variable-width" in str(exc), (pattern, exc)
+
 good_shapes = (
     r"a+b", r"(ab)+", r"(a|b)+", r"(a{2}){3}", r"[a-z]+",
     r"(a+)++b", r"(?>a+)+b", r"(?:\d{1,3}\.){3}\d{1,3}",
     r"(ab|ac)+", r"(foo|bar)+",
+    # Disjoint or non-overlapping class-led alternatives stay linear.
+    r"(?:[ab]x|[cd]x)+", r"(?:[ab]x|[ac]y)+",
 )
 for pattern in good_shapes:
     regex_guard.compile_client_regex(pattern)
