@@ -136,14 +136,14 @@ the skill (part C) drives escalation from there.
 | Step | URL | Tools |
 |---|---|---|
 | 1 - triage (default) | `http://127.0.0.1:13337/mcp?profile=triage` | 16: health, survey, list, decompile, xrefs |
-| 2 - readonly | `http://127.0.0.1:13337/mcp?profile=readonly` | 187: all safe reads |
-| 3 - full (safe) | `http://127.0.0.1:13337/mcp` | 187: same safe set, no profile filter |
-| 4 - unsafe | `http://127.0.0.1:13337/mcp?unsafe=true` | 226: + renames, comments, types, batch annotations, pipelines, fingerprints, patches, scripts, hooks, FLIRT apply |
+| 2 - readonly | `http://127.0.0.1:13337/mcp?profile=readonly` | 186: all safe reads |
+| 3 - full (safe) | `http://127.0.0.1:13337/mcp` | 186: same safe set, no profile filter |
+| 4 - unsafe | `http://127.0.0.1:13337/mcp?unsafe=true` | 228: + renames, comments, types, batch annotations, pipelines, fingerprints, patches, scripts, hooks, FLIRT apply |
 | 5 - debugger | `http://127.0.0.1:13337/mcp?unsafe=true&ext=dbg` | 247: + 19 `dbg_*` tools |
 
-Steps 2 and 3 expose the same 187 safe tools. `readonly` is just the
+Steps 2 and 3 expose the same 186 safe tools. `readonly` is just the
 explicit allowlist, while bare `/mcp` is the unfiltered safe set. Step 4
-unhides the 40 non-debugger write tools (total 226); step 5 adds the 19
+unhides the 42 non-debugger write tools (total 228); step 5 adds the 19
 debugger tools (total 247, the full registry).
 
 ### Focus profiles
@@ -401,5 +401,5 @@ IDA_MCP_IDALIB=1 IDA_MCP_IDALIB_BINARY=/bin/ls make idalib-matrix
 - [`skills/ida/SKILL.md`](skills/ida/SKILL.md) - generic `/ida` orchestrator skill; [`skills/ida-scripting/SKILL.md`](skills/ida-scripting/SKILL.md) - IDAPython scripting skill.
 - [`.pi/skills/ida/SKILL.md`](.pi/skills/ida/SKILL.md) - Pi `/ida` skill; [`.pi/skills/ida-scripting/SKILL.md`](.pi/skills/ida-scripting/SKILL.md) - Pi IDAPython scripting skill.
 - [`.pi/extensions/ida-mcp.ts`](.pi/extensions/ida-mcp.ts) - Pi extension (bridge, `/ida` command, footer indicator, `IDA_MCP_URL` override).
-- [`ida_mcp/profiles/triage.txt`](ida_mcp/profiles/triage.txt) / [`readonly.txt`](ida_mcp/profiles/readonly.txt) - the 16/187-tool built-in allowlists; `malware.txt`, `ctf.txt`, `annotate.txt` and `debug.txt` are the focus profiles.
+- [`ida_mcp/profiles/triage.txt`](ida_mcp/profiles/triage.txt) / [`readonly.txt`](ida_mcp/profiles/readonly.txt) - the 16/186-tool built-in allowlists; `malware.txt`, `ctf.txt`, `annotate.txt` and `debug.txt` are the focus profiles.
 - [`tests/`](tests/) - (Almost) complete test suite (`run_all.py`, `tool_inventory_test.py` guards registry <-> docs drift).

@@ -302,7 +302,7 @@ This repo includes a ready-to-use skill and extension for the [Pi Agent](https:/
 
 | Path | What it provides |
 |------|------------------|
-| `.pi/skills/ida/SKILL.md` | `/ida` skill: verify the bridge (`server_health`), triage with `survey_binary()`, then escalate `triage (16 tools) -> readonly (187) -> full (187, unfiltered) -> unsafe (226) -> dbg (247)` only as needed |
+| `.pi/skills/ida/SKILL.md` | `/ida` skill: verify the bridge (`server_health`), triage with `survey_binary()`, then escalate `triage (16 tools) -> readonly (186) -> full (186, unfiltered) -> unsafe (228) -> dbg (247)` only as needed |
 | `.pi/skills/ida-scripting/` | IDAPython scripting skill with the full API reference |
 | `.pi/extensions/ida-mcp.ts` | Extension bridge: proxies the plugin's Streamable-HTTP server (`http://127.0.0.1:13337/mcp`) into pi tools with lazy loading, `/ida [status\|triage\|readonly\|full\|unsafe\|dbg\|tools]` command, `ida_profile` / `ida_status` management tools, and a live `IDA:online/offline` footer indicator (polling + session-event refresh) |
 

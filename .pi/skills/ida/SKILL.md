@@ -35,8 +35,8 @@ are available — otherwise assume read-only and escalate later.
 | Step | Endpoint suffix | Tools visible | Use when |
 |------|----------------|---------------|----------|
 | 1 | `?profile=triage` | 16 (health, survey, list, decompile, xrefs) | **Always start here** |
-| 2 | `?profile=readonly` | 187 (all safe reads) | Triage is insufficient |
-| 3 | _(no profile)_ | 187 (same safe set, no profile filter) | Rarely needed: identical to readonly, just unfiltered |
+| 2 | `?profile=readonly` | 186 (all safe reads) | Triage is insufficient |
+| 3 | _(no profile)_ | 186 (same safe set, no profile filter) | Rarely needed: identical to readonly, just unfiltered |
 | 4 | `?unsafe=true` | + renames, comments, types, patches, scripts | Annotating / modifying the IDB |
 | 5 | `?unsafe=true&ext=dbg` | + 19 debugger tools | Live debugging session |
 
